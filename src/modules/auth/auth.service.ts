@@ -1,11 +1,13 @@
 import { NextFunction, Request, Response } from "express";
 import { UserRepository } from "../../DB/index";
-import { ConflictException, BadRequestException, IUser } from "../../utlis";
+import { ConflictException, BadRequestException, IUser, USER_AGENT } from "../../utlis";
 import { RegisterDTO, LoginDTO, ConfirmEmailDTO } from "./auth.dto";
 import { AuthFactoryService } from "./factory";
 import bcrypt from "bcryptjs";
 import { sendEmail } from "../../utlis/email/email";
 import jwt from "jsonwebtoken";
+import { OAuth2Client } from "google-auth-library";
+
 
 export class AuthService {
   private userRepository = new UserRepository();
@@ -124,4 +126,82 @@ register = async (req: Request, res: Response, next: NextFunction) => {
       token,
     });
   };
+
+  
+  private client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+
+  loginWithGoogle = async (req: Request, res: Response, next: NextFunction) => {
+    const { idToken } = req.body;
+  
+    const ticket = await this.client.verifyIdToken({
+      idToken,
+      audience: process.env.WEB_CLIENT_ID as string,
+    });
+  
+    const payload = ticket.getPayload();
+    if (!payload) throw new BadRequestException("Invalid Google token");
+  
+    const { email, name, picture, email_verified } = payload;
+
+    // اتأكد من الإيميل
+    if (!email) throw new BadRequestException("Google account has no email");
+    
+    let user = await this.userRepository.getOne({ email });
+    
+    if (!user) {
+      const newUser: Partial<IUser> = {
+        email,
+        fullName: name ?? "Google User",
+        isVerified: email_verified ?? true, // لو جوجل verified
+        userAgent: USER_AGENT.google,
+        password: "", // مش محتاجه
+        // لو عندك في schema حقل للصورة ضيفه كده:
+        // profilePicture: picture,
+      };
+    
+      const user = await this.userRepository.getOne({ email }); // خلاص هو Lean من الريبو نفسه
+
+
+    }
+    
+    // اعمل التوكن
+    const jwtToken = jwt.sign(
+      { id: (user as any)._id, role: (user as any).role },
+      process.env.JWT_SECRET!,
+      { expiresIn: "1h" }
+    );
+    
+
+    return res.status(200).json({
+      message: "Google login successful",
+      success: true,
+      token: jwtToken,
+    });
+  };
+
+
+  getProfile = async (req: Request, res: Response, next: NextFunction) => {
+    // لازم تكون ضايف Middleware بيحقّق في الـ JWT (authMiddleware)
+    const userId = (req as any).user.id; // جاي من decoded token
+  
+    const user = await this.userRepository.getById(userId);
+    if (!user) throw new BadRequestException("User not found");
+  
+    return res.status(200).json({
+      success: true,
+      data: {
+        id: user._id,
+        email: user.email,
+        fullName: (user as any).fullName,
+        role: user.role,
+        createdAt: user.createdAt,
+      },
+    });
+  };
+  
+
 }
+
+
+
+

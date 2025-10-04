@@ -48,9 +48,12 @@ export const userSchema = new Schema<IUser>(
       enum: Object.values(USER_AGENT),
       default: USER_AGENT.local,
     },
-    isVerified:{type:Boolean,default:false},
+    isVerified: { type: Boolean, default: false },
     otp: { type: String },
     otpExpiry: { type: Date },
+
+    // 🆕 صورة البروفايل (من جوجل أو من اليوزر)
+    profilePicture: { type: String },
   },
   {
     timestamps: true,
@@ -74,7 +77,9 @@ userSchema
 // 🆕 hash password قبل ما يتسيف
 userSchema.pre("save", async function (next) {
   if (!this.isModified("password")) return next(); // لو الباسورد متغيرش متعملش hash تاني
-  this.password = await bcrypt.hash(this.password, 10); // saltRounds = 10
+  if (this.password) {
+    this.password = await bcrypt.hash(this.password, 10); // saltRounds = 10
+  }
   next();
 });
 

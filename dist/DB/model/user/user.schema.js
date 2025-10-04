@@ -54,6 +54,8 @@ exports.userSchema = new mongoose_1.Schema({
     isVerified: { type: Boolean, default: false },
     otp: { type: String },
     otpExpiry: { type: Date },
+    // 🆕 صورة البروفايل (من جوجل أو من اليوزر)
+    profilePicture: { type: String },
 }, {
     timestamps: true,
     toJSON: { virtuals: true },
@@ -74,7 +76,9 @@ exports.userSchema
 exports.userSchema.pre("save", async function (next) {
     if (!this.isModified("password"))
         return next(); // لو الباسورد متغيرش متعملش hash تاني
-    this.password = await bcryptjs_1.default.hash(this.password, 10); // saltRounds = 10
+    if (this.password) {
+        this.password = await bcryptjs_1.default.hash(this.password, 10); // saltRounds = 10
+    }
     next();
 });
 // 🆕 method للمقارنة
